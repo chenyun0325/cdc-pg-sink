@@ -53,6 +53,9 @@ final class JdbcTransactionSink implements Assembler.Apply, AutoCloseable {
     @Override
     public void accept(String txId, String position, Protocol.Marker marker, List<Protocol.Change> rows) throws Exception {
         if (!cfg.namespace.equals(marker.namespace)) {
+            if (rows.isEmpty()) {
+                return; // Shared context table can carry markers for disjoint capture sets.
+            }
             throw new IllegalStateException("Wrong transaction namespace");
         }
         boolean apply = cfg.rootWriter.equals(marker.writer) && cfg.acceptedStage.equals(marker.stage);
