@@ -1,13 +1,17 @@
 package com.example.flinkcdc.postgres;
 
 import org.apache.flink.cdc.common.event.TableId;
+import org.apache.flink.cdc.common.event.AddColumnEvent;
 import org.apache.flink.cdc.common.schema.Column;
 import org.apache.flink.cdc.common.schema.Schema;
+import org.apache.flink.cdc.common.types.DataTypeRoot;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.zip.CRC32;
@@ -68,6 +72,119 @@ final class PostgresSqlUtils {
                     + ")";
         }
         return sql;
+    }
+
+    static List<String> addColumnStatements(
+            PostgresSinkConfig config,
+            TableId id,
+            AddColumnEvent.ColumnWithPosition positioned) {
+        Column column = positioned.getAddColumn();
+        String table = tableRef(config, id);
+        String name = q(column.getName());
+        String type = PostgresTypeMapper.toPostgres(column.getType());
+        List<String> statements = new ArrayList<>();
+        String defaultExpression = null;
+        if (!column.getType().isNullable()) {
+            defaultExpression = backfillExpression(column);
+        }
+        statements.add("ALTER TABLE " + table + " ADD COLUMN IF NOT EXISTS "
+                + name + " " + type
+                + (defaultExpression == null ? "" : " DEFAULT " + defaultExpression));
+        if (!column.getType().isNullable()) {
+            statements.add("ALTER TABLE " + table + " ALTER COLUMN " + name
+                    + " SET DEFAULT " + defaultExpression);
+            statements.add("UPDATE " + table + " SET " + name + "="
+                    + defaultExpression + " WHERE " + name + " IS NULL");
+            statements.add("ALTER TABLE " + table + " ALTER COLUMN " + name
+                    + " SET NOT NULL");
+        }
+        return statements;
+    }
+
+    static List<Integer> uniqueColumnIndexes(Schema schema) {
+        Map<String, Integer> lastIndexByName = new LinkedHashMap<>();
+        List<String> names = schema.getColumnNames();
+        for (int index = 0; index < names.size(); index++) {
+            lastIndexByName.put(names.get(index), index);
+        }
+        return new ArrayList<>(lastIndexByName.values());
+    }
+
+    static Schema uniqueColumns(Schema schema) {
+        List<Column> columns = uniqueColumnIndexes(schema).stream()
+                .map(index -> schema.getColumns().get(index))
+                .collect(Collectors.toList());
+        return schema.copy(columns);
+    }
+
+    private static String backfillExpression(Column column) {
+        String defaultExpression = column.getDefaultValueExpression();
+        String literal = unquoteLiteral(defaultExpression);
+        DataTypeRoot root = column.getType().getTypeRoot();
+        switch (root) {
+            case BOOLEAN:
+                if (literal != null) {
+                    String normalized = literal.toLowerCase(Locale.ROOT);
+                    if ("1".equals(normalized) || "true".equals(normalized)) return "TRUE";
+                    if ("0".equals(normalized) || "false".equals(normalized)) return "FALSE";
+                }
+                return "FALSE";
+            case TINYINT:
+            case SMALLINT:
+            case INTEGER:
+            case BIGINT:
+            case FLOAT:
+            case DOUBLE:
+            case DECIMAL:
+                return literal != null && isNumeric(literal) ? literal : "0";
+            case CHAR:
+            case VARCHAR:
+                return literal == null ? "''" : "'" + sqlLiteral(literal) + "'";
+            case BINARY:
+            case VARBINARY:
+                return "'\\x'::bytea";
+            case DATE:
+                return temporalExpression(defaultExpression, literal, "'1970-01-01'");
+            case TIME_WITHOUT_TIME_ZONE:
+                return temporalExpression(defaultExpression, literal, "'00:00:00'");
+            case TIMESTAMP_WITHOUT_TIME_ZONE:
+            case TIMESTAMP_WITH_LOCAL_TIME_ZONE:
+            case TIMESTAMP_WITH_TIME_ZONE:
+                return temporalExpression(
+                        defaultExpression, literal, "'1970-01-01 00:00:00+00'");
+            default:
+                throw new IllegalArgumentException(
+                        "No safe PostgreSQL backfill value for non-null column "
+                                + column.getName());
+        }
+    }
+
+    private static String temporalExpression(
+            String sourceExpression, String literal, String fallback) {
+        if (sourceExpression != null
+                && sourceExpression.trim().matches(
+                        "(?i)CURRENT_(DATE|TIME|TIMESTAMP)(\\([0-6]\\))?")) {
+            return sourceExpression.trim().toUpperCase(Locale.ROOT);
+        }
+        if (literal != null) {
+            return "'" + sqlLiteral(literal) + "'";
+        }
+        return fallback;
+    }
+
+    private static String unquoteLiteral(String expression) {
+        if (expression == null) return null;
+        String value = expression.trim();
+        if (value.isEmpty() || "NULL".equalsIgnoreCase(value)) return null;
+        if (value.length() >= 2 && value.charAt(0) == '\''
+                && value.charAt(value.length() - 1) == '\'') {
+            return value.substring(1, value.length() - 1).replace("''", "'");
+        }
+        return value;
+    }
+
+    private static boolean isNumeric(String value) {
+        return value.matches("[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?");
     }
 
     static List<String> createPartitions(
@@ -157,6 +274,7 @@ final class PostgresSqlUtils {
     }
 
     static String upsert(PostgresSinkConfig config, TableId id, Schema schema) {
+        schema = uniqueColumns(schema);
         requirePrimaryKey(id, schema);
         List<String> columns = schema.getColumnNames();
         String names = columns.stream().map(PostgresSqlUtils::q).collect(Collectors.joining(","));

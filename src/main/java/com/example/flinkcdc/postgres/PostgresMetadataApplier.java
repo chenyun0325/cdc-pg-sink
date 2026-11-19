@@ -2,6 +2,7 @@ package com.example.flinkcdc.postgres;
 
 import org.apache.flink.cdc.common.event.AddColumnEvent;
 import org.apache.flink.cdc.common.event.AlterColumnTypeEvent;
+import org.apache.flink.cdc.common.event.AlterTableCommentEvent;
 import org.apache.flink.cdc.common.event.CreateTableEvent;
 import org.apache.flink.cdc.common.event.DropColumnEvent;
 import org.apache.flink.cdc.common.event.DropTableEvent;
@@ -51,6 +52,12 @@ public final class PostgresMetadataApplier implements MetadataApplier {
                 applyRenameColumns(id, (RenameColumnEvent) event);
             } else if (event instanceof AlterColumnTypeEvent) {
                 applyAlterColumnTypes(id, (AlterColumnTypeEvent) event);
+            } else if (event instanceof AlterTableCommentEvent) {
+                String comment = ((AlterTableCommentEvent) event).getComment();
+                execute("COMMENT ON TABLE " + PostgresSqlUtils.tableRef(config, id)
+                        + " IS " + (comment == null
+                                ? "NULL"
+                                : "'" + PostgresSqlUtils.sqlLiteral(comment) + "'"));
             } else if (event instanceof DropColumnEvent) {
                 rejectDangerous(event);
                 for (String column : ((DropColumnEvent) event).getDroppedColumnNames()) {
@@ -73,6 +80,12 @@ public final class PostgresMetadataApplier implements MetadataApplier {
     }
 
     private void applyCreateTable(TableId id, Schema schema) throws SQLException {
+        if (!config.createTable) {
+            // The transformed schema is still propagated to the data sink. Its
+            // primary keys are used as the logical ON CONFLICT/DELETE key while
+            // the pre-created target table may keep a different physical PK.
+            return;
+        }
         if (config.createSchema) {
             execute("CREATE SCHEMA IF NOT EXISTS "
                     + PostgresSqlUtils.q(PostgresSqlUtils.schema(config, id)));
@@ -93,15 +106,10 @@ public final class PostgresMetadataApplier implements MetadataApplier {
     private void applyAddColumns(TableId id, AddColumnEvent event) throws SQLException {
         for (AddColumnEvent.ColumnWithPosition columnWithPosition : event.getAddedColumns()) {
             Column column = columnWithPosition.getAddColumn();
-            StringBuilder sql = new StringBuilder("ALTER TABLE ")
-                    .append(PostgresSqlUtils.tableRef(config, id))
-                    .append(" ADD COLUMN ")
-                    .append(PostgresSqlUtils.q(column.getName())).append(' ')
-                    .append(PostgresTypeMapper.toPostgres(column.getType()));
-            if (!column.getType().isNullable()) {
-                sql.append(" NOT NULL");
+            for (String sql : PostgresSqlUtils.addColumnStatements(
+                    config, id, columnWithPosition)) {
+                execute(sql);
             }
-            execute(sql.toString());
             applyColumnComment(id, column);
         }
     }

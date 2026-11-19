@@ -60,6 +60,25 @@ class PostgresSqlUtilsTest {
     }
 
     @Test
+    void usesReassignedPrimaryKeyAsLogicalUpsertKeyForPreCreatedTable() {
+        TableId id = TableId.tableId("app", "users");
+        Schema transformedSchema = Schema.newBuilder()
+                .physicalColumn("uid", DataTypes.BIGINT().notNull())
+                .physicalColumn("display_name", DataTypes.STRING())
+                .primaryKey("uid")
+                .build();
+
+        assertEquals(
+                "INSERT INTO \"cdc_app\".\"users\" (\"uid\",\"display_name\") "
+                        + "VALUES (?,?) ON CONFLICT (\"uid\") DO UPDATE SET "
+                        + "\"display_name\"=EXCLUDED.\"display_name\"",
+                PostgresSqlUtils.upsert(config(), id, transformedSchema));
+        assertEquals(
+                "DELETE FROM \"cdc_app\".\"users\" WHERE \"uid\"=?",
+                PostgresSqlUtils.delete(config(), id, transformedSchema));
+    }
+
+    @Test
     void rejectsTableWithoutPrimaryKey() {
         TableId id = TableId.tableId("db", "events");
         Schema schema = Schema.newBuilder()

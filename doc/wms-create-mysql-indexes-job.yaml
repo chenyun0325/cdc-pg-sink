@@ -1,0 +1,64 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wms-create-mysql-indexes
+  namespace: mysql
+  labels:
+    app.kubernetes.io/name: wms-create-mysql-indexes
+spec:
+  # A failed index build may leave only part of the script applied. Do not retry
+  # automatically; inspect the error first, then recreate the Job deliberately.
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wms-create-mysql-indexes
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: mysql-client
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MYSQL_HOST
+              value: mysql-nodeport.mysql.svc.cluster.local
+            - name: MYSQL_PORT
+              value: "3306"
+            - name: MYSQL_DATABASE
+              value: StoreServerHaV2
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: wms-mysql-index-db
+                  key: username
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: wms-mysql-index-db
+                  key: password
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              echo "[$(date -Iseconds)] Starting MySQL index creation"
+              mysql \
+                --protocol=TCP \
+                --host="${MYSQL_HOST}" \
+                --port="${MYSQL_PORT}" \
+                --user="${MYSQL_USER}" \
+                --connect-timeout=30 \
+                --show-warnings \
+                --verbose \
+                "${MYSQL_DATABASE}" \
+                < /sql/sink_indexes_mysql.sql
+              echo "[$(date -Iseconds)] MySQL index creation completed"
+          volumeMounts:
+            - name: index-sql
+              mountPath: /sql
+              readOnly: true
+      volumes:
+        - name: index-sql
+          configMap:
+            name: wms-mysql-index-sql

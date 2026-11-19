@@ -1,8 +1,8 @@
-# Flink CDC 3.5 Pipeline job
+# Flink CDC 3.7 Pipeline job
 # Source DDL: doc/db_structure.sql
 #
 # IMPORTANT:
-# 1. Apache Flink CDC 3.5 does not ship an official MySQL Pipeline Sink. Install
+# 1. Apache Flink CDC 3.7 does not ship an official MySQL Pipeline Sink. Install
 #    the custom "mysql" sink used by your runtime before submitting this job.
 # 2. The custom Sink automatically creates merged tables with
 #    PARTITION BY KEY (`_pk_id`) PARTITIONS 16. An existing normal table cannot be
@@ -14,7 +14,7 @@ source:
   hostname: blueoceanmysql.c8vm80u2ecy4.us-east-1.rds.amazonaws.com
   port: 3306
   username: flink_cdc
-  password: '^&(A402s'
+  password: '__MYSQL_PASSWORD__'
   partition.default-strategy: key
   partition.default-count: 16
   tables: 'StoreServer.mem_customer_amaz_order,StoreServer.mem_customer_amaz_order_[0-9]+,StoreServer.mem_customer_amaz_order_history,StoreServer.mem_customer_amaz_order_item,StoreServer.mem_customer_amaz_order_item_[0-9]+,StoreServer.mem_customer_amaz_order_item_gift,StoreServer.mem_customer_product,StoreServer.sys_product,StoreServer.mem_customer_product_upc_code,StoreServer.mem_ups_capital,StoreServer.mem_customer_tracking,StoreServer.sys_warehouse_outbound_([0-9]+|[0-9]+_history),StoreServer.thd_warehouse_outbound,StoreServer.mem_supplier_warehouse_outbound,StoreServer.sys_warehouse_outbound_tracking_[0-9]+,StoreServer.thd_warehouse_outbound_tracking,StoreServer.mem_supplier_warehouse_outbound_tracking,StoreServer.sys_warehouse_outbound_sn_record_([0-9]+|[0-9]+_history),StoreServer.thd_warehouse_outbound_sn_record,StoreServer.mem_supplier_warehouse_outbound_sn_record,StoreServer.mem_supplier_warehouse_outbound_sn_record_history,StoreServer.sys_warehouse_outbound_product_([0-9]+|[0-9]+_history),StoreServer.thd_warehouse_outbound_product,StoreServer.mem_supplier_warehouse_outbound_product,StoreServer.sys_warehouse_outbound_product_bo_sn_[0-9]+,StoreServer.thd_warehouse_outbound_product_bo_sn,StoreServer.sys_warehouse_outbound_upload_file_record_([0-9]+|[0-9]+_history),StoreServer.thd_warehouse_outbound_upload_file_record,StoreServer.mem_supplier_warehouse_outbound_upload_file_record'
@@ -34,7 +34,7 @@ sink:
   hostname: blueoceanmysql.c8vm80u2ecy4.us-east-1.rds.amazonaws.com
   port: 3306
   username: flink_cdc
-  password: '^&(A402s'
+  password: '__MYSQL_SINK_PASSWORD__'
   sink.buffer-flush.max-rows: 2000
   sink.buffer-flush.interval: 2s
   sink.max-retries: 3

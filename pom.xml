@@ -6,14 +6,14 @@
 
     <groupId>com.example.flinkcdc</groupId>
     <artifactId>flink-cdc-pipeline-connector-postgres-sink</artifactId>
-    <version>3.5.0-custom-1.1.0</version>
-    <name>Flink CDC 3.5 PostgreSQL Pipeline Sink</name>
+    <version>3.7.0-1.20-custom-1.2.0</version>
+    <name>Flink CDC 3.7 PostgreSQL Pipeline Sink</name>
 
     <properties>
         <maven.compiler.release>11</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <flink.version>1.20.0</flink.version>
-        <flink.cdc.version>3.5.0</flink.cdc.version>
+        <flink.version>1.20.1</flink.version>
+        <flink.cdc.version>3.7.0-1.20</flink.cdc.version>
         <postgresql.version>42.7.4</postgresql.version>
         <slf4j.version>1.7.36</slf4j.version>
         <junit.version>5.10.3</junit.version>
@@ -52,7 +52,7 @@
     </dependencies>
 
     <build>
-        <finalName>flink-cdc-pipeline-connector-postgres-sink-3.5.0</finalName>
+        <finalName>flink-cdc-pipeline-connector-postgres-sink-3.7.0-1.20</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

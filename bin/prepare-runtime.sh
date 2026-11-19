@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-FLINK_CDC_HOME="${FLINK_CDC_HOME:-/home/hadoop/flink-cdc-3.5.0}"
+FLINK_CDC_HOME="${FLINK_CDC_HOME:-/home/hadoop/flink-cdc-3.7.0}"
 LIB="$FLINK_CDC_HOME/lib"
 mkdir -p "$LIB"
 
-MYSQL_PIPELINE_JAR="$LIB/flink-cdc-pipeline-connector-mysql-3.5.0.jar"
+MYSQL_PIPELINE_JAR="$LIB/flink-cdc-pipeline-connector-mysql-3.7.0-1.20.jar"
 MYSQL_DRIVER_JAR="$LIB/mysql-connector-j-8.0.27.jar"
 
 fetch() {
@@ -24,7 +24,7 @@ fetch() {
 
 # Required by the OceanBase/MySQL source used in the sample job.
 fetch \
-  "https://repo1.maven.org/maven2/org/apache/flink/flink-cdc-pipeline-connector-mysql/3.5.0/flink-cdc-pipeline-connector-mysql-3.5.0.jar" \
+  "https://repo1.maven.org/maven2/org/apache/flink/flink-cdc-pipeline-connector-mysql/3.7.0-1.20/flink-cdc-pipeline-connector-mysql-3.7.0-1.20.jar" \
   "$MYSQL_PIPELINE_JAR"
 fetch \
   "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.27/mysql-connector-java-8.0.27.jar" \

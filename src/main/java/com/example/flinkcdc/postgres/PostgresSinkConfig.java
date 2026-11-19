@@ -21,6 +21,7 @@ public final class PostgresSinkConfig implements Serializable {
     public final String schemaPrefix;
     public final String defaultSchema;
     public final boolean createSchema;
+    public final boolean createTable;
     public final int maxRows;
     public final long flushIntervalMs;
     public final int maxRetries;
@@ -42,6 +43,7 @@ public final class PostgresSinkConfig implements Serializable {
         this.schemaPrefix = options.getOrDefault("schema-prefix", "");
         this.defaultSchema = nonBlank(options.getOrDefault("default-schema", "public"), "default-schema");
         this.createSchema = boolValue(options, "create-schema.enabled", true);
+        this.createTable = boolValue(options, "create-table.enabled", true);
         this.maxRows = intValue(options, "sink.buffer-flush.max-rows", 1000);
         this.flushIntervalMs = durationMs(options.getOrDefault("sink.buffer-flush.interval", "2s"));
         this.maxRetries = intValue(options, "sink.max-retries", 3);

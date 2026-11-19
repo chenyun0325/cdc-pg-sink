@@ -22,11 +22,14 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class PostgresEventSinkFunction extends RichSinkFunction<Event>
         implements CheckpointedFunction {
@@ -297,15 +300,18 @@ public final class PostgresEventSinkFunction extends RichSinkFunction<Event>
 
         private StatementBundle(TableId tableId, Schema schema) {
             this.tableId = tableId;
-            this.schema = schema;
-            this.getters = new ArrayList<>(schema.getColumnCount());
-            for (int index = 0; index < schema.getColumnCount(); index++) {
+            List<Integer> writeIndexes = PostgresSqlUtils.uniqueColumnIndexes(schema);
+            this.schema = schema.copy(writeIndexes.stream()
+                    .map(index -> schema.getColumns().get(index))
+                    .collect(java.util.stream.Collectors.toList()));
+            this.getters = new ArrayList<>(writeIndexes.size());
+            for (int index : writeIndexes) {
                 getters.add(RecordData.createFieldGetter(
                         schema.getColumnDataTypes().get(index), index));
             }
             this.primaryKeyIndexes = new ArrayList<>();
-            for (String primaryKey : schema.primaryKeys()) {
-                int index = schema.getColumnNames().indexOf(primaryKey);
+            for (String primaryKey : this.schema.primaryKeys()) {
+                int index = this.schema.getColumnNames().indexOf(primaryKey);
                 if (index < 0) {
                     throw new IllegalStateException(
                             "Primary key column not found: " + primaryKey);
@@ -371,9 +377,20 @@ public final class PostgresEventSinkFunction extends RichSinkFunction<Event>
         private void executePending() throws Exception {
             ChangeKind currentKind = null;
             int batchSize = 0;
+            UpsertBatchKeyTracker upsertKeys =
+                    new UpsertBatchKeyTracker(primaryKeyIndexes);
             for (PendingChange change : pendingChanges) {
                 if (currentKind != null && currentKind != change.kind) {
                     executeBatch(currentKind, batchSize);
+                    batchSize = 0;
+                    upsertKeys.clear();
+                }
+                if (change.kind == ChangeKind.UPSERT
+                        && upsertKeys.requiresNewBatch(change.values)) {
+                    // With reWriteBatchedInserts=true, PostgreSQL JDBC rewrites one
+                    // batch into a multi-row INSERT. PostgreSQL rejects that statement
+                    // if ON CONFLICT would update the same target row more than once.
+                    executeBatch(ChangeKind.UPSERT, batchSize);
                     batchSize = 0;
                 }
                 PreparedStatement statement = statement(change.kind);
@@ -441,6 +458,64 @@ public final class PostgresEventSinkFunction extends RichSinkFunction<Event>
                 }
                 delete = null;
             }
+        }
+    }
+
+    static final class UpsertBatchKeyTracker {
+        private final int[] primaryKeyIndexes;
+        private final Set<PrimaryKey> keys = new HashSet<>();
+
+        UpsertBatchKeyTracker(List<Integer> primaryKeyIndexes) {
+            this.primaryKeyIndexes = new int[primaryKeyIndexes.size()];
+            for (int index = 0; index < primaryKeyIndexes.size(); index++) {
+                this.primaryKeyIndexes[index] = primaryKeyIndexes.get(index);
+            }
+        }
+
+        boolean requiresNewBatch(Object[] rowValues) {
+            Object[] keyValues = new Object[primaryKeyIndexes.length];
+            for (int index = 0; index < primaryKeyIndexes.length; index++) {
+                keyValues[index] = rowValues[primaryKeyIndexes[index]];
+            }
+            PrimaryKey key = new PrimaryKey(keyValues);
+            if (keys.add(key)) {
+                return false;
+            }
+
+            keys.clear();
+            keys.add(key);
+            return true;
+        }
+
+        void clear() {
+            keys.clear();
+        }
+    }
+
+    private static final class PrimaryKey {
+        private final Object[] values;
+        private final int hashCode;
+
+        private PrimaryKey(Object[] values) {
+            this.values = values;
+            this.hashCode = Arrays.deepHashCode(values);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof PrimaryKey)) {
+                return false;
+            }
+            PrimaryKey that = (PrimaryKey) other;
+            return Arrays.deepEquals(values, that.values);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
         }
     }
 }

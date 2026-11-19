@@ -93,6 +93,16 @@ class PostgresSinkConfigTest {
         assertThrows(IllegalArgumentException.class, () -> PostgresSinkConfig.from(options));
     }
 
+    @Test
+    void canReusePreCreatedTables() {
+        Map<String, String> options = requiredOptions();
+        options.put("create-table.enabled", "false");
+
+        PostgresSinkConfig config = PostgresSinkConfig.from(options);
+
+        assertEquals(false, config.createTable);
+    }
+
     private static Map<String, String> requiredOptions() {
         Map<String, String> options = new HashMap<>();
         options.put("hostname", "pg.example");
