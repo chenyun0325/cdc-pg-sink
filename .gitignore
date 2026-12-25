@@ -1,9 +1,0 @@
-target/
-.idea/
-*.iml
-*.log
-.classpath
-.project
-.settings/
-*.local.yaml
-/dist/

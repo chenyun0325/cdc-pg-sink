@@ -1,0 +1,33 @@
+diff --git a/flink-cdc-runtime/src/main/java/org/apache/flink/cdc/runtime/operators/schema/regular/SchemaCoordinator.java b/flink-cdc-runtime/src/main/java/org/apache/flink/cdc/runtime/operators/schema/regular/SchemaCoordinator.java
+--- a/flink-cdc-runtime/src/main/java/org/apache/flink/cdc/runtime/operators/schema/regular/SchemaCoordinator.java
++++ b/flink-cdc-runtime/src/main/java/org/apache/flink/cdc/runtime/operators/schema/regular/SchemaCoordinator.java
+@@ -303,1 +303,2 @@
+-    private List<SchemaChangeEvent> deduceEvolvedSchemaChanges(SchemaChangeEvent event) {
++    private List<SchemaChangeEvent> deduceEvolvedSchemaChanges(
++            SchemaChangeEvent event, boolean onlyMissingTargets) {
+@@ -318,2 +319,10 @@
+             Schema currentEvolvedSchema =
+                     schemaManager.getLatestEvolvedSchema(evolvedTableId).orElse(null);
++            if (onlyMissingTargets) {
++                if (currentEvolvedSchema != null) {
++                    continue;
++                }
++                LOG.info(
++                        "Replaying CreateTableEvent for {} to restore missing evolved schema.",
++                        evolvedTableId);
++            }
+@@ -414,6 +423,11 @@
+-        // For redundant schema change events (possibly coming from duplicate emitted
+-        // CreateTableEvents in snapshot stage), we just skip them.
++        // A checkpoint may capture the source schema while the initial target DDL is
++        // still in flight. After restore, a replayed CREATE must repair missing targets.
+         if (!SchemaUtils.isSchemaChangeEventRedundant(currentUpstreamSchema, originalEvent)) {
+             schemaManager.applyOriginalSchemaChange(originalEvent);
+-            deducedSchemaChangeEvents.addAll(deduceEvolvedSchemaChanges(originalEvent));
++            deducedSchemaChangeEvents.addAll(deduceEvolvedSchemaChanges(originalEvent, false));
++        } else if (originalEvent instanceof CreateTableEvent
++                && router.route(originalTableId).stream()
++                        .anyMatch(id -> !schemaManager.getLatestEvolvedSchema(id).isPresent())) {
++            CreateTableEvent replay = new CreateTableEvent(originalTableId, currentUpstreamSchema);
++            deducedSchemaChangeEvents.addAll(deduceEvolvedSchemaChanges(replay, true));
+         } else {

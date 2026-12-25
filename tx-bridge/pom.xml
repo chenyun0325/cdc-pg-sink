@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>com.example.flinkcdc</groupId>
+  <groupId>com.hzlc.flinkcdc</groupId>
   <artifactId>cdc-tx-bridge</artifactId>
   <version>0.1.0</version>
   <properties>
@@ -35,7 +35,7 @@
           <filters><filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.RSA</exclude><exclude>META-INF/*.DSA</exclude></excludes></filter></filters>
           <transformers>
             <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-            <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"><mainClass>com.example.flinkcdc.tx.BridgeMain</mainClass></transformer>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer"><mainClass>com.hzlc.flinkcdc.tx.BridgeMain</mainClass></transformer>
           </transformers>
         </configuration></execution></executions>
       </plugin>
